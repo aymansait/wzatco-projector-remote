@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Proj Remote" />
+<title>WZATCO Projector Remote</title>
+<link rel="manifest" href="/static/manifest.json" />
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #1a1d24;
+    --panel2: #232733;
+    --accent: #4f8cff;
+    --accent2: #2dd4bf;
+    --danger: #ef4444;
+    --warn: #f59e0b;
+    --text: #e6e9ef;
+    --muted: #8b93a7;
+    --border: #2a2f3a;
+    --btn: #2a2f3a;
+    --btnHover: #343a47;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+
+  header { padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .dot.on { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  main { flex: 1; overflow-y: auto; padding: 12px; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px; font-weight: 600; }
+
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1; min-width: 0; }
+
+  input, select { background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; width: 100%; outline: none; }
+  input:focus { border-color: var(--accent); }
+
+  button { background: var(--btn); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 500;
+    cursor: pointer; user-select: none; transition: background 0.1s, transform 0.05s; }
+  button:active { transform: scale(0.97); background: var(--btnHover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.warn { background: var(--warn); border-color: var(--warn); color: #000; }
+  button.ghost { background: transparent; }
+  button.sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+  button.icon { width: 52px; height: 52px; padding: 0; font-size: 20px; border-radius: 12px; }
+
+  .btn-grid { display: grid; gap: 8px; }
+  .remote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 320px; margin: 0 auto; }
+
+  /* D-pad */
+  .dpad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px);
+    gap: 6px; justify-content: center; margin: 8px auto; }
+  .dpad .center { grid-column: 2; grid-row: 2; }
+  .dpad button { width: 64px; height: 64px; font-size: 22px; border-radius: 14px; }
+
+  .section-title { font-size: 12px; color: var(--muted); margin: 10px 0 6px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .focus-row, .ks-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  .trackpad { background: var(--panel2); border: 1px solid var(--border); border-radius: 12px;
+    height: 180px; position: relative; touch-action: none; display: flex;
+    align-items: center; justify-content: center; color: var(--muted); font-size: 13px;
+    user-select: none; }
+  .trackpad.active { border-color: var(--accent); color: var(--accent); }
+
+  .log { background: #0a0c10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; font-family: monospace; font-size: 11px; height: 120px; overflow-y: auto;
+    color: #9cdcfe; white-space: pre-wrap; word-break: break-all; }
+
+  .hidden { display: none !important; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .tabs button { flex: 1; padding: 8px; font-size: 12px; border-radius: 8px; }
+  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: #333; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 100; }
+  .toast.show { opacity: 1; }
+
+  .kbd-row { display: flex; gap: 6px; }
+  .kbd-row input { flex: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Projector Remote</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Disconnected</span></div>
+</header>
+
+<main>
+  <!-- Connection -->
+  <div class="card" id="connCard">
+    <h2>Connection</h2>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="serverUrl" placeholder="Server URL (blank = this device)" value="" />
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="host" placeholder="Projector IP (e.g. 192.168.1.42)" inputmode="numeric" />
+      <input id="port" placeholder="Port" value="3333" inputmode="numeric" style="max-width:90px; flex:0 0 90px;" />
+    </div>
+    <div class="row">
+      <button class="primary" id="connectBtn">Connect</button>
+      <button id="scanBtn">Scan Network</button>
+      <button id="disconnectBtn" class="danger">Disconnect</button>
+    </div>
+    <div id="scanResults" style="margin-top:8px;"></div>
+    <div class="row" style="margin-top:8px;">
+      <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+        <input type="checkbox" id="tryAuth" /> Use pairing auth (for Google TV devices)
+      </label>
+    </div>
+  </div>
+
+  <!-- Remote (hidden until connected) -->
+  <div id="remotePanel" class="hidden">
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="active" data-tab="remote">Remote</button>
+      <button data-tab="mouse">Mouse</button>
+      <button data-tab="tools">Tools</button>
+    </div>
+
+    <!-- REMOTE TAB -->
+    <div id="tab-remote">
+      <div class="card">
+        <div class="row" style="justify-content:center; gap:6px; margin-bottom:8px;">
+          <button class="danger icon" id="powerBtn" title="Power">⏻</button>
+          <button class="icon" id="muteBtn" title="Mute">🔇</button>
+          <button class="icon" id="sourceBtn" title="Source/Input">📥</button>
+          <button class="icon" id="menuBtn" title="Menu">☰</button>
+          <button class="icon" id="homeBtn" title="Home">🏠</button>
+          <button class="icon" id="backBtn" title="Back">↩</button>
+        </div>
+
+        <div class="dpad">
+          <div></div>
+          <button id="upBtn">▲</button>
+          <div></div>
+          <button id="leftBtn">◀</button>
+          <button class="primary center" id="okBtn">OK</button>
+          <button id="rightBtn">▶</button>
+          <div></div>
+          <button id="downBtn">▼</button>
+          <div></div>
+        </div>
+
+        <div class="section-title">Volume</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button id="volDownBtn">Vol −</button>
+          <button id="volUpBtn">Vol +</button>
+        </div>
+
+        <div class="section-title">Media</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button id="prevBtn">⏮</button>
+          <button id="playBtn">⏯</button>
+          <button id="nextBtn">⏭</button>
+        </div>
+
+        <div class="section-title">Focus (lens)</div>
+        <div class="focus-row" style="margin-bottom:8px;">
+          <button class="warn" id="focusOutBtn">F −</button>
+          <button class="ghost sm" id="focusAutoBtn">Auto Focus</button>
+          <button class="warn" id="focusInBtn">F +</button>
+        </div>
+
+        <div class="section-title">Keystone / Picture</div>
+        <div class="ks-row" style="margin-bottom:8px;">
+          <button class="warn" id="ksLeftBtn">KS ◀</button>
+          <button class="ghost sm" id="ksResetBtn">Reset</button>
+          <button class="warn" id="ksRightBtn">KS ▶</button>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="sm" id="ksUpBtn">KS ▲</button>
+          <button class="sm" id="ksDownBtn">KS ▼</button>
+          <button class="sm" id="zoomInBtn">Zoom +</button>
+          <button class="sm" id="zoomOutBtn">Zoom −</button>
+        </div>
+
+        <div class="section-title">Quick Settings</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="sm" id="setMainBtn">Settings</button>
+          <button class="sm" id="setDisplayBtn">Display</button>
+          <button class="sm" id="setDevBtn">Developer</button>
+          <button class="sm" id="setWifiBtn">Wi-Fi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOUSE TAB -->
+    <div id="tab-mouse" class="hidden">
+      <div class="card">
+        <h2>Trackpad (moves the on-screen cursor)</h2>
+        <div class="trackpad" id="trackpad">Swipe to move · Tap to click</div>
+        <div class="row" style="margin-top:8px;">
+          <button id="leftClickBtn">Left Click</button>
+          <button id="rightClickBtn">Right Click</button>
+          <button id="scrollUpBtn">Scroll ↑</button>
+          <button id="scrollDownBtn">Scroll ↓</button>
+        </div>
+        <div class="section-title">Text input</div>
+        <div class="kbd-row">
+          <input id="textInput" placeholder="Type text to send to projector" />
+          <button id="sendTextBtn" class="primary">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOOLS TAB -->
+    <div id="tab-tools">
+      <div class="card">
+        <h2>Screenshot</h2>
+        <button id="screenshotBtn">Capture Screen</button>
+        <div style="margin-top:8px;"><img id="screenshotImg" style="max-width:100%;border-radius:8px;display:none;" /></div>
+      </div>
+
+      <div class="card">
+        <h2>Launch App</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="pkgInput" placeholder="package name (e.g. com.netflix.ninja)" />
+        </div>
+        <button id="launchBtn">Launch</button>
+      </div>
+
+      <div class="card">
+        <h2>Key Code Finder</h2>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">
+          Reads the projector's key-layout files so you can find the exact codes for
+          focus / keystone on your model. Results appear in the log below.
+        </p>
+        <button id="keylayoutBtn">Read Key Layout</button>
+      </div>
+
+      <div class="card">
+        <h2>Shell Command</h2>
+        <div class="kbd-row">
+          <input id="shellInput" placeholder="e.g. input keyevent 80" />
+          <button id="shellBtn" class="primary">Run</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Log</h2>
+        <div class="log" id="log"></div>
+        <button class="sm ghost" id="clearLogBtn" style="margin-top:6px;">Clear</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+let connected = false;
+let serverUrl = localStorage.getItem('serverUrl') || '';
+function apiUrl(path) { return (serverUrl || '') + path; }
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function log(msg) {
+  const l = $('#log');
+  const time = new Date().toLocaleTimeString();
+  l.textContent += `[${time}] ${msg}\n`;
+  l.scrollTop = l.scrollHeight;
+}
+
+async function api(path, opts = {}) {
+  try {
+    const r = await fetch(apiUrl(path), {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = data.detail || data.error || `HTTP ${r.status}`;
+      log(`ERR ${path}: ${msg}`);
+      toast(msg);
+      throw new Error(msg);
+    }
+    return data;
+  } catch (e) {
+    if (e.message && !e.message.startsWith('Failed to fetch')) {
+      // already handled
+    } else {
+      log(`ERR ${path}: ${e.message}`);
+      toast('Network error');
+    }
+    throw e;
+  }
+}
+
+async function sendKey(code, label) {
+  if (!connected) { toast('Not connected'); return; }
+  try {
+    await api('/api/key', { method: 'POST', body: { keycode: code } });
+    log(`key ${code} ${label || ''}`);
+  } catch (e) {}
+}
+
+function setStatus(on, text) {
+  connected = on;
+  $('#dot').classList.toggle('on', on);
+  $('#statusText').textContent = text;
+  $('#remotePanel').classList.toggle('hidden', !on);
+}
+
+// ---------- Connection ----------
+$('#connectBtn').addEventListener('click', async () => {
+  const host = $('#host').value.trim();
+  const port = parseInt($('#port').value) || 3333;
+  if (!host) { toast('Enter projector IP'); return; }
+  try {
+    await api('/api/connect', { method: 'POST', body: { host, port, try_auth: $('#tryAuth').checked } });
+    setStatus(true, `${host}:${port}`);
+    toast('Connected');
+    log(`Connected to ${host}:${port}`);
+  } catch (e) {}
+});
+
+$('#disconnectBtn').addEventListener('click', async () => {
+  try { await api('/api/disconnect', { method: 'POST' }); } catch (e) {}
+  setStatus(false, 'Disconnected');
+  toast('Disconnected');
+});
+
+$('#scanBtn').addEventListener('click', async () => {
+  $('#scanBtn').disabled = true;
+  $('#scanBtn').textContent = 'Scanning…';
+  $('#scanResults').innerHTML = '<div style="font-size:12px;color:var(--muted);">Scanning subnet…</div>';
+  try {
+    const data = await api('/api/scan', { method: 'POST', body: { ports: [3333, 5555] } });
+    const found = data.found || [];
+    if (found.length === 0) {
+      $('#scanResults').innerHTML = '<div style="font-size:12px;color:var(--muted);">No projectors found. Enter IP manually.</div>';
+    } else {
+      $('#scanResults').innerHTML = found.map(f =>
+        `<button class="sm" style="margin:2px;" onclick="useHost('${f.host}',${f.port})">${f.host}:${f.port}</button>`
+      ).join(' ');
+      log(`Scan found ${found.length} device(s)`);
+    }
+  } catch (e) {
+    $('#scanResults').innerHTML = '';
+  }
+  $('#scanBtn').disabled = false;
+  $('#scanBtn').textContent = 'Scan Network';
+});
+
+window.useHost = (h, p) => {
+  $('#host').value = h;
+  $('#port').value = p;
+  toast(`Selected ${h}:${p}`);
+};
+
+// ---------- Tabs ----------
+$$('.tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    $$('.tabs button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const tab = b.dataset.tab;
+    ['remote','mouse','tools'].forEach(t => {
+      $('#tab-' + t).classList.toggle('hidden', t !== tab);
+    });
+  });
+});
+
+// ---------- Remote buttons ----------
+// Android key codes
+const KC = {
+  POWER: 26, HOME: 3, BACK: 4, MENU: 82,
+  VOL_UP: 24, VOL_DOWN: 25, MUTE: 164,
+  UP: 19, DOWN: 20, LEFT: 21, RIGHT: 22, OK: 23,
+  PLAY_PAUSE: 85, NEXT: 87, PREV: 88, STOP: 86,
+  FOCUS: 80, CAMERA: 27,
+  ZOOM_IN: 168, ZOOM_OUT: 169,
+  SETTINGS: 176, SEARCH: 84,
+  TV_INPUT: 178,
+};
+
+$('#powerBtn').addEventListener('click', () => sendKey(KC.POWER, 'POWER'));
+$('#homeBtn').addEventListener('click', () => sendKey(KC.HOME, 'HOME'));
+$('#backBtn').addEventListener('click', () => sendKey(KC.BACK, 'BACK'));
+$('#menuBtn').addEventListener('click', () => sendKey(KC.MENU, 'MENU'));
+$('#muteBtn').addEventListener('click', () => sendKey(KC.MUTE, 'MUTE'));
+$('#sourceBtn').addEventListener('click', () => sendKey(KC.TV_INPUT, 'SOURCE'));
+$('#upBtn').addEventListener('click', () => sendKey(KC.UP, 'UP'));
+$('#downBtn').addEventListener('click', () => sendKey(KC.DOWN, 'DOWN'));
+$('#leftBtn').addEventListener('click', () => sendKey(KC.LEFT, 'LEFT'));
+$('#rightBtn').addEventListener('click', () => sendKey(KC.RIGHT, 'RIGHT'));
+$('#okBtn').addEventListener('click', () => sendKey(KC.OK, 'OK'));
+$('#volUpBtn').addEventListener('click', () => sendKey(KC.VOL_UP, 'VOL_UP'));
+$('#volDownBtn').addEventListener('click', () => sendKey(KC.VOL_DOWN, 'VOL_DOWN'));
+$('#playBtn').addEventListener('click', () => sendKey(KC.PLAY_PAUSE, 'PLAY_PAUSE'));
+$('#nextBtn').addEventListener('click', () => sendKey(KC.NEXT, 'NEXT'));
+$('#prevBtn').addEventListener('click', () => sendKey(KC.PREV, 'PREV'));
+$('#focusInBtn').addEventListener('click', () => sendKey(KC.FOCUS, 'FOCUS+'));
+$('#focusOutBtn').addEventListener('click', () => sendKey(KC.CAMERA, 'FOCUS-'));
+$('#focusAutoBtn').addEventListener('click', async () => {
+  try { await api('/api/shell', { method: 'POST', body: { cmd: 'input keyevent 80' } }); log('auto focus attempted'); } catch(e){}
+});
+$('#zoomInBtn').addEventListener('click', () => sendKey(KC.ZOOM_IN, 'ZOOM_IN'));
+$('#zoomOutBtn').addEventListener('click', () => sendKey(KC.ZOOM_OUT, 'ZOOM_OUT'));
+// Keystone: no standard key code; try common vendor codes + open settings
+$('#ksLeftBtn').addEventListener('click', async () => {
+  for (const c of [202, 203, 210]) { try { await api('/api/key', { method: 'POST', body: { keycode: c } }); } catch(e){} }
+  log('keystone left attempted');
+});
+$('#ksRightBtn').addEventListener('click', async () => {
+  for (const c of [204, 205, 211]) { try { await api('/api/key', { method: 'POST', body: { keycode: c } }); } catch(e){} }
+  log('keystone right attempted');
+});
+$('#ksUpBtn').addEventListener('click', async () => {
+  for (const c of [206, 207]) { try { await api('/api/key', { method: 'POST', body: { keycode: c } }); } catch(e){} }
+  log('keystone up attempted');
+});
+$('#ksDownBtn').addEventListener('click', async () => {
+  for (const c of [208, 209]) { try { await api('/api/key', { method: 'POST', body: { keycode: c } }); } catch(e){} }
+  log('keystone down attempted');
+});
+$('#ksResetBtn').addEventListener('click', async () => {
+  try { await api('/api/settings', { method: 'POST', body: {} }); } catch(e){}
+  log('opened settings for keystone reset');
+});
+
+// Quick settings
+$('#setMainBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'main' } }).catch(()=>{}));
+$('#setDisplayBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'display' } }).catch(()=>{}));
+$('#setDevBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'developer' } }).catch(()=>{}));
+$('#setWifiBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'wifi' } }).catch(()=>{}));
+
+// ---------- Mouse / trackpad ----------
+const tp = $('#trackpad');
+let lastX = null, lastY = null;
+let dragging = false;
+tp.addEventListener('pointerdown', (e) => {
+  dragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  tp.classList.add('active');
+  tp.setPointerCapture(e.pointerId);
+});
+tp.addEventListener('pointermove', async (e) => {
+  if (!dragging || lastX === null) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+  lastX = e.clientX; lastY = e.clientY;
+  // scale movement
+  const mx = Math.round(dx * 3);
+  const my = Math.round(dy * 3);
+  try {
+    // relative mouse via swipe from center-ish; use a small swipe
+    await api('/api/swipe', { method: 'POST', body: { x1: 500, y1: 500, x2: 500 + mx, y2: 500 + my, dur: 50 } });
+  } catch (e) {}
+});
+tp.addEventListener('pointerup', () => { dragging = false; lastX = null; lastY = null; tp.classList.remove('active'); });
+tp.addEventListener('pointercancel', () => { dragging = false; lastX = null; lastY = null; tp.classList.remove('active'); });
+
+$('#leftClickBtn').addEventListener('click', async () => {
+  try { await api('/api/tap', { method: 'POST', body: {} }); log('tap'); } catch(e){}
+});
+// tap at last position not tracked; use center tap
+// override tap endpoint usage: send tap at center
+$('#leftClickBtn').onclick = async () => {
+  try { await api('/api/shell', { method: 'POST', body: { cmd: 'input tap 960 540' } }); log('click'); } catch(e){}
+};
+$('#rightClickBtn').addEventListener('click', async () => {
+  try { await api('/api/shell', { method: 'POST', body: { cmd: 'input keyevent 113' } }); log('right click'); } catch(e){}
+});
+$('#scrollUpBtn').addEventListener('click', async () => {
+  try { await api('/api/swipe', { method: 'POST', body: { x1: 960, y1: 400, x2: 960, y2: 700, dur: 200 } }); } catch(e){}
+});
+$('#scrollDownBtn').addEventListener('click', async () => {
+  try { await api('/api/swipe', { method: 'POST', body: { x1: 960, y1: 700, x2: 960, y2: 400, dur: 200 } }); } catch(e){}
+});
+
+$('#sendTextBtn').addEventListener('click', async () => {
+  const t = $('#textInput').value;
+  if (!t) return;
+  try { await api('/api/text', { method: 'POST', body: { text: t } }); log(`text sent: ${t}`); $('#textInput').value = ''; }
+  catch(e){}
+});
+$('#textInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('#sendTextBtn').click();
+});
+
+// ---------- Tools ----------
+$('#screenshotBtn').addEventListener('click', async () => {
+  try {
+    const r = await fetch(apiUrl('/api/screenshot'));
+    if (!r.ok) { toast('Screenshot failed'); return; }
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const img = $('#screenshotImg');
+    img.src = url;
+    img.style.display = 'block';
+    log('screenshot captured');
+  } catch (e) { toast('Screenshot failed'); }
+});
+
+$('#launchBtn').addEventListener('click', async () => {
+  const pkg = $('#pkgInput').value.trim();
+  if (!pkg) { toast('Enter package name'); return; }
+  try { await api('/api/launch', { method: 'POST', body: { package: pkg } }); log(`launched ${pkg}`); }
+  catch(e){}
+});
+
+$('#keylayoutBtn').addEventListener('click', async () => {
+  try {
+    const d = await api('/api/keylayout', { method: 'POST' });
+    log('=== KEY LAYOUT ===\n' + (d.output || '(empty)'));
+  } catch(e){}
+});
+
+$('#shellBtn').addEventListener('click', async () => {
+  const cmd = $('#shellInput').value.trim();
+  if (!cmd) return;
+  try {
+    const d = await api('/api/shell', { method: 'POST', body: { cmd } });
+    log(`$ ${cmd}\n${d.output}`);
+  } catch(e){}
+});
+$('#shellInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('#shellBtn').click();
+});
+
+$('#clearLogBtn').addEventListener('click', () => { $('#log').textContent = ''; });
+
+// ---------- Init ----------
+(async () => {
+  try {
+    const su = $('#serverUrl');
+    if (su) { su.value = serverUrl; su.addEventListener('change', () => { serverUrl = su.value.trim(); localStorage.setItem('serverUrl', serverUrl); toast('Server URL saved'); }); }
+    const s = await api('/api/status');
+    if (s.connected) setStatus(true, `${s.host}:${s.port}`);
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
