@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Proj Remote" />
+<title>WZATCO Projector Remote</title>
+<link rel="manifest" href="/manifest.json" />
+<style>
+  :root { --bg:#0f1115;--panel:#1a1d24;--panel2:#232733;--accent:#4f8cff;--accent2:#2dd4bf;--danger:#ef4444;--warn:#f59e0b;--text:#e6e9ef;--muted:#8b93a7;--border:#2a2f3a;--btn:#2a2f3a;--btnHover:#343a47; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;height:100%;overflow:hidden; }
+  body { display:flex;flex-direction:column; }
+  .view { display:none;height:100%;flex-direction:column; }
+  .view.active { display:flex; }
+  .overlay { position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:50;display:none;align-items:center;justify-content:center;padding:16px; }
+  .overlay.active { display:flex; }
+  .overlay-card { background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;width:100%;max-width:420px;max-height:80vh;overflow-y:auto; }
+  header { padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0; }
+  header h1 { font-size:16px;margin:0;font-weight:600; }
+  .status { font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px; }
+  .dot { width:8px;height:8px;border-radius:50%;background:#555; }
+  .dot.on { background:var(--accent2);box-shadow:0 0 6px var(--accent2); }
+  main { flex:1;overflow-y:auto;padding:12px; }
+  .card { background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px; }
+  .card h2 { font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:600; }
+  .row { display:flex;gap:8px;flex-wrap:wrap;align-items:center; }
+  .row > * { flex:1;min-width:0; }
+  input,select { background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;width:100%;outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { background:var(--btn);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:500;cursor:pointer;user-select:none;transition:background .1s,transform .05s; }
+  button:active { transform:scale(.97);background:var(--btnHover); }
+  button.primary { background:var(--accent);border-color:var(--accent);color:#fff; }
+  button.danger { background:var(--danger);border-color:var(--danger);color:#fff; }
+  button.warn { background:var(--warn);border-color:var(--warn);color:#000; }
+  button.ghost { background:transparent; }
+  button.sm { padding:6px 10px;font-size:12px;border-radius:8px; }
+  button.icon { width:48px;height:48px;padding:0;font-size:20px;border-radius:12px; }
+  button.big { padding:16px;font-size:18px; }
+  .dpad { display:grid;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(3,60px);gap:6px;justify-content:center;margin:8px auto; }
+  .dpad .center { grid-column:2;grid-row:2; }
+  .dpad button { width:60px;height:60px;font-size:20px;border-radius:14px; }
+  .section-title { font-size:12px;color:var(--muted);margin:10px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.5px; }
+  .trackpad { background:var(--panel2);border:1px solid var(--border);border-radius:12px;height:160px;position:relative;touch-action:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;user-select:none; }
+  .trackpad.active { border-color:var(--accent);color:var(--accent); }
+  .log { background:#0a0c10;border:1px solid var(--border);border-radius:8px;padding:8px;font-family:monospace;font-size:11px;height:120px;overflow-y:auto;color:#9cdcfe;white-space:pre-wrap;word-break:break-all; }
+  .hidden { display:none !important; }
+  .tabs { display:flex;gap:4px;margin-bottom:10px; }
+  .tabs button { flex:1;padding:8px;font-size:12px;border-radius:8px; }
+  .tabs button.active { background:var(--accent);border-color:var(--accent);color:#fff; }
+  .toast { position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:100; }
+  .toast.show { opacity:1; }
+  .kbd-row { display:flex;gap:6px; }
+  .kbd-row input { flex:1; }
+  #view-connect { align-items:center;justify-content:center;position:relative; }
+  .heart-wrap { text-align:center; }
+  .heart { font-size:80px;animation:beat 1s infinite;display:inline-block; }
+  @keyframes beat { 0%,100%{transform:scale(1);} 50%{transform:scale(1.25);} }
+  .connect-text { margin-top:16px;font-size:18px;font-weight:600; }
+  .connect-sub { margin-top:6px;font-size:13px;color:var(--muted); }
+  .advanced-btn { position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:transparent;border:1px solid var(--border);color:var(--muted);padding:8px 16px;font-size:13px;border-radius:8px; }
+  .progress-wrap { display:flex;align-items:center;gap:8px;margin:12px 0; }
+  .progress-wrap input[type=range] { flex:1; }
+  .time { font-size:12px;color:var(--muted);min-width:40px;text-align:center; }
+  .yt-controls { display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0; }
+</style>
+</head>
+<body>
+
+<div id="view-connect" class="view active">
+  <div class="heart-wrap">
+    <div class="heart">❤</div>
+    <div class="connect-text" id="connectText">Connecting…</div>
+    <div class="connect-sub" id="connectSub">Looking for your projector</div>
+  </div>
+  <button class="advanced-btn" id="advancedBtn">Advanced</button>
+</div>
+
+<div id="view-main" class="view">
+  <header>
+    <h1>Projector Remote</h1>
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span id="statusText">Disconnected</span>
+      <button class="sm ghost" id="mainAdvancedBtn" style="margin-left:6px;">⚙</button>
+    </div>
+  </header>
+  <main>
+    <div class="card">
+      <div class="row" style="justify-content:center;gap:6px;margin-bottom:10px;">
+        <button class="icon danger" id="powerBtn" title="Power">⏻</button>
+        <button class="icon" id="homeBtn" title="Home">🏠</button>
+        <button class="icon" id="backBtn" title="Back">↩</button>
+        <button class="icon" id="menuBtn" title="Menu">☰</button>
+        <button class="icon" id="muteBtn" title="Mute">🔇</button>
+      </div>
+      <div class="dpad">
+        <div></div><button id="upBtn">▲</button><div></div>
+        <button id="leftBtn">◀</button><button class="primary center" id="okBtn">OK</button><button id="rightBtn">▶</button>
+        <div></div><button id="downBtn">▼</button><div></div>
+      </div>
+      <div class="section-title">Volume</div>
+      <div class="row" style="margin-bottom:10px;">
+        <button id="volDownBtn">Vol −</button>
+        <button id="playBtn" class="primary">⏯ Play/Pause</button>
+        <button id="volUpBtn">Vol +</button>
+      </div>
+      <div class="section-title">Media</div>
+      <div class="row" style="margin-bottom:10px;">
+        <button id="prevBtn">⏮</button>
+        <button id="nextBtn">⏭</button>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="primary" id="appsBtn">Apps</button>
+        <button id="searchBtn">Search</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="view-youtube" class="view">
+  <header>
+    <button class="sm ghost" id="ytBackBtn">← Back</button>
+    <h1>YouTube</h1>
+    <div class="status"><span class="dot" id="dotYt"></span><span id="statusTextYt">—</span></div>
+  </header>
+  <main>
+    <div class="card" style="text-align:center;">
+      <div class="yt-controls">
+        <button id="ytVolDownBtn">Vol −</button>
+        <button id="ytPlayBtn" class="primary big">⏯</button>
+        <button id="ytVolUpBtn">Vol +</button>
+      </div>
+      <div class="yt-controls">
+        <button id="ytRewBtn">⏪ 10s</button>
+        <button id="ytMuteBtn">🔇</button>
+        <button id="ytFwdBtn">10s ⏩</button>
+      </div>
+      <div class="progress-wrap">
+        <span class="time" id="ytCur">0:00</span>
+        <input type="range" id="ytSeek" min="0" max="100" value="0" />
+        <span class="time" id="ytDur">0:00</span>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="ytSearchOpenBtn">Search on YouTube</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="view-advanced" class="view">
+  <header>
+    <button class="sm ghost" id="advBackBtn">← Back</button>
+    <h1>Advanced</h1>
+    <div class="status"><span class="dot" id="dotAdv"></span><span id="statusTextAdv">—</span></div>
+  </header>
+  <main>
+    <div class="card" id="connCard">
+      <h2>Connection</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="serverUrl" placeholder="Server URL (blank = this device)" value="" />
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="host" placeholder="Projector IP (e.g. 192.168.1.42)" inputmode="numeric" />
+        <input id="port" placeholder="Port" value="3333" inputmode="numeric" style="max-width:90px;flex:0 0 90px;" />
+      </div>
+      <div class="row">
+        <button class="primary" id="connectBtn">Connect</button>
+        <button id="scanBtn">Scan Network</button>
+        <button id="disconnectBtn" class="danger">Disconnect</button>
+      </div>
+      <div id="scanResults" style="margin-top:8px;"></div>
+      <div class="row" style="margin-top:8px;">
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+          <input type="checkbox" id="tryAuth" /> Use pairing auth (for Google TV devices)
+        </label>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="active" data-tab="remote">Remote</button>
+      <button data-tab="mouse">Mouse</button>
+      <button data-tab="tools">Tools</button>
+    </div>
+
+    <div id="tab-remote">
+      <div class="card">
+        <h2>Quick Apps</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="primary" id="ytBtn">▶ YouTube</button>
+          <button id="netflixBTN">Netflix</button>
+          <button id="browserBtn">Browser</button>
+        </div>
+        <div class="section-title">YouTube Search</div>
+        <div class="kbd-row" style="margin-bottom:6px;">
+          <input id="ytSearchInput" placeholder="Type to search on YouTube" />
+          <button class="primary" id="ytSearchBtn">Search</button>
+        </div>
+        <div class="row">
+          <button class="sm" id="ytOpenSearchBtn">Open Search Box</button>
+          <button class="sm" id="ytSubmitBtn">Submit (Enter)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Type on Projector</h2>
+        <div class="kbd-row">
+          <input id="typeInput" placeholder="Type here, then Send" />
+          <button class="primary" id="typeSendBtn">Send</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Focus (lens)</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="warn" id="focusOutBtn">F −</button>
+          <button class="ghost sm" id="focusAutoBtn">Auto Focus</button>
+          <button class="warn" id="focusInBtn">F +</button>
+        </div>
+        <div class="section-title">Keystone / Picture</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="warn sm" id="ksLeftBtn">KS ◀</button>
+          <button class="ghost sm" id="ksResetBtn">Reset</button>
+          <button class="warn sm" id="ksRightBtn">KS ▶</button>
+          <button class="sm" id="ksUpBtn">KS ▲</button>
+          <button class="sm" id="ksDownBtn">KS ▼</button>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="sm" id="zoomInBtn">Zoom +</button>
+          <button class="sm" id="zoomOutBtn">Zoom −</button>
+        </div>
+        <div class="section-title">Quick Settings</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="sm" id="setMainBtn">Settings</button>
+          <button class="sm" id="setDisplayBtn">Display</button>
+          <button class="sm" id="setDevBtn">Developer</button>
+          <button class="sm" id="setWifiBtn">Wi-Fi</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-mouse" class="hidden">
+      <div class="card">
+        <h2>Trackpad</h2>
+        <div class="trackpad" id="trackpad">Swipe to move · Tap to click</div>
+        <div class="row" style="margin-top:8px;">
+          <button id="leftClickBtn">Left Click</button>
+          <button id="rightClickBtn">Right Click</button>
+          <button id="scrollUpBtn">Scroll ↑</button>
+          <button id="scrollDownBtn">Scroll ↓</button>
+        </div>
+        <div class="section-title">Text input</div>
+        <div class="kbd-row">
+          <input id="textInput" placeholder="Type text to send to projector" />
+          <button id="sendTextBtn" class="primary">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-tools" class="hidden">
+      <div class="card">
+        <h2>Screenshot</h2>
+        <button id="screenshotBtn">Capture Screen</button>
+        <div style="margin-top:8px;"><img id="screenshotImg" style="max-width:100%;border-radius:8px;display:none;" /></div>
+      </div>
+      <div class="card">
+        <h2>Launch App</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <input id="pkgInput" placeholder="package name" />
+        </div>
+        <button id="launchBtn">Launch</button>
+      </div>
+      <div class="card">
+        <h2>Shell Command</h2>
+        <div class="kbd-row">
+          <input id="shellInput" placeholder="e.g. input keyevent 80" />
+          <button id="shellBtn" class="primary">Run</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Log</h2>
+        <div class="log" id="log"></div>
+        <button class="sm ghost" id="clearLogBtn" style="margin-top:6px;">Clear</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="overlay-apps" class="overlay">
+  <div class="overlay-card">
+    <h2 style="margin:0 0 12px;">Apps</h2>
+    <div class="row" style="margin-bottom:8px;">
+      <button class="primary big" id="appYtBtn">▶ YouTube</button>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <button class="big" id="appNfBtn">Netflix</button>
+    </div>
+    <div class="row" style="margin-bottom:12px;">
+      <button class="big" id="appBrBtn">Browser</button>
+    </div>
+    <button class="ghost sm" id="appsCloseBtn" style="width:100%;">Close</button>
+  </div>
+</div>
+
+<div id="overlay-search" class="overlay">
+  <div class="overlay-card">
+    <h2 style="margin:0 0 12px;">Search</h2>
+    <div class="kbd-row" style="margin-bottom:8px;">
+      <input id="searchInput" placeholder="Type to search" />
+    </div>
+    <div class="row">
+      <button class="primary" id="searchSendBtn">Send to Projector</button>
+      <button id="searchYtBtn">YouTube Search</button>
+    </div>
+    <button class="ghost sm" id="searchCloseBtn" style="width:100%;margin-top:8px;">Close</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+let connected = false;
+let serverUrl = localStorage.getItem('serverUrl') || '';
+if (!serverUrl && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+  serverUrl = 'http://127.0.0.1:8000';
+}
+function apiUrl(path) { return (serverUrl || '') + path; }
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function log(msg) {
+  const l = $('#log'); if (!l) return;
+  const time = new Date().toLocaleTimeString();
+  l.textContent += `[${time}] ${msg}\n`; l.scrollTop = l.scrollHeight;
+}
+async function api(path, opts = {}) {
+  try {
+    const r = await fetch(apiUrl(path), {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = data.detail || data.error || `HTTP ${r.status}`;
+      log(`ERR ${path}: ${msg}`); toast(msg); throw new Error(msg);
+    }
+    return data;
+  } catch (e) {
+    if (!(e.message && !e.message.startsWith('Failed to fetch'))) {
+      log(`ERR ${path}: ${e.message}`); toast('Network error');
+    }
+    throw e;
+  }
+}
+async function sendKey(code, label) {
+  if (!connected) { toast('Not connected'); return; }
+  try { await api('/api/key', { method: 'POST', body: { keycode: code } }); log(`key ${code} ${label || ''}`); } catch (e) {}
+}
+
+function showView(name) {
+  $$('.view').forEach(v => v.classList.remove('active'));
+  const v = $('#view-' + name);
+  if (v) v.classList.add('active');
+}
+function showOverlay(name, on) {
+  const o = $('#overlay-' + name);
+  if (o) o.classList.toggle('active', !!on);
+}
+
+function setStatus(on, text) {
+  connected = on;
+  ['#dot','#dotAdv','#dotYt'].forEach(s => { const e=$(s); if(e) e.classList.toggle('on', on); });
+  ['#statusText','#statusTextAdv','#statusTextYt'].forEach(s => { const e=$(s); if(e) e.textContent = text; });
+}
+
+async function connectFlow() {
+  $('#connectText').textContent = 'Connecting…';
+  $('#connectSub').textContent = 'Looking for your projector';
+  try {
+    const s = await api('/api/status');
+    if (s.connected) { setStatus(true, `${s.host}:${s.port}`); showView('main'); return; }
+  } catch (e) {}
+  const savedHost = localStorage.getItem('host');
+  const savedPort = localStorage.getItem('port');
+  if (savedHost) {
+    $('#connectSub').textContent = `Trying ${savedHost}…`;
+    const ok = await tryConnectHost(savedHost, parseInt(savedPort) || 3333);
+    if (ok) { showView('main'); return; }
+  }
+  $('#connectSub').textContent = 'Scanning network…';
+  const ok = await scanAndConnect();
+  if (ok) { showView('main'); }
+  else {
+    $('#connectText').textContent = 'Not connected';
+    $('#connectSub').textContent = 'Tap Advanced to connect manually';
+  }
+}
+
+async function tryConnectHost(host, port) {
+  try {
+    await api('/api/connect', { method: 'POST', body: { host, port, try_auth: false } });
+    localStorage.setItem('host', host); localStorage.setItem('port', String(port));
+    const h=$('#host'); if(h) h.value=host;
+    const p=$('#port'); if(p) p.value=port;
+    setStatus(true, `${host}:${port}`); toast('Connected'); log(`Connected to ${host}:${port}`);
+    return true;
+  } catch (e) { return false; }
+}
+async function scanAndConnect() {
+  const btn=$('#scanBtn'); if(btn){btn.disabled=true;btn.textContent='Scanning…';}
+  const res=$('#scanResults'); if(res) res.innerHTML='<div style="font-size:12px;color:var(--muted);">Scanning subnet…</div>';
+  try {
+    const data = await api('/api/scan', { method: 'POST', body: { ports: [3333, 5555] } });
+    const found = data.found || [];
+    if (found.length === 0) {
+      if(res) res.innerHTML='<div style="font-size:12px;color:var(--muted);">No projectors found. Enter IP manually.</div>';
+      return false;
+    }
+    if(res) res.innerHTML = found.map(f=>`<button class="sm" style="margin:2px;" onclick="useHost('${f.host}',${f.port})">${f.host}:${f.port}</button>`).join(' ');
+    log(`Scan found ${found.length} device(s)`);
+    for (const f of found) { if (await tryConnectHost(f.host, f.port)) return true; }
+    return false;
+  } catch (e) { if(res) res.innerHTML=''; return false; }
+  finally { if(btn){btn.disabled=false;btn.textContent='Scan Network';} }
+}
+
+$('#advancedBtn').addEventListener('click', () => showView('advanced'));
+$('#mainAdvancedBtn').addEventListener('click', () => showView('advanced'));
+$('#advBackBtn').addEventListener('click', () => {
+  if (connected) showView('main'); else showView('connect');
+});
+$('#appsCloseBtn').addEventListener('click', () => showOverlay('apps', false));
+$('#searchCloseBtn').addEventListener('click', () => showOverlay('search', false));
+
+$('#connectBtn').addEventListener('click', async () => {
+  const host = $('#host').value.trim();
+  const port = parseInt($('#port').value) || 3333;
+  if (!host) { toast('Enter projector IP'); return; }
+  localStorage.setItem('host', host); localStorage.setItem('port', String(port));
+  try {
+    await api('/api/connect', { method: 'POST', body: { host, port, try_auth: $('#tryAuth').checked } });
+    setStatus(true, `${host}:${port}`); toast('Connected'); log(`Connected to ${host}:${port}`);
+    showView('main');
+  } catch (e) {}
+});
+$('#disconnectBtn').addEventListener('click', async () => {
+  try { await api('/api/disconnect', { method: 'POST' }); } catch (e) {}
+  setStatus(false, 'Disconnected'); toast('Disconnected'); showView('connect');
+});
+$('#scanBtn').addEventListener('click', () => { scanAndConnect().then(ok=>{ if(ok) showView('main'); }); });
+
+window.useHost = (h, p) => { $('#host').value=h; $('#port').value=p; toast(`Selected ${h}:${p}`); };
+
+$$('.tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    $$('.tabs button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const tab = b.dataset.tab;
+    ['remote','mouse','tools'].forEach(t => { $('#tab-'+t).classList.toggle('hidden', t !== tab); });
+  });
+});
+
+const KC = { POWER:26, HOME:3, BACK:4, MENU:82, VOL_UP:24, VOL_DOWN:25, MUTE:164,
+  UP:19, DOWN:20, LEFT:21, RIGHT:22, OK:23, PLAY_PAUSE:85, NEXT:87, PREV:88, STOP:86,
+  FOCUS:80, CAMERA:27, ZOOM_IN:168, ZOOM_OUT:169, SETTINGS:176, SEARCH:84, TV_INPUT:178 };
+
+$('#powerBtn').addEventListener('click', () => sendKey(KC.POWER,'POWER'));
+$('#homeBtn').addEventListener('click', () => sendKey(KC.HOME,'HOME'));
+$('#backBtn').addEventListener('click', () => sendKey(KC.BACK,'BACK'));
+$('#menuBtn').addEventListener('click', () => sendKey(KC.MENU,'MENU'));
+$('#muteBtn').addEventListener('click', () => sendKey(KC.MUTE,'MUTE'));
+$('#upBtn').addEventListener('click', () => sendKey(KC.UP,'UP'));
+$('#downBtn').addEventListener('click', () => sendKey(KC.DOWN,'DOWN'));
+$('#leftBtn').addEventListener('click', () => sendKey(KC.LEFT,'LEFT'));
+$('#rightBtn').addEventListener('click', () => sendKey(KC.RIGHT,'RIGHT'));
+$('#okBtn').addEventListener('click', () => sendKey(KC.OK,'OK'));
+$('#volUpBtn').addEventListener('click', () => sendKey(KC.VOL_UP,'VOL_UP'));
+$('#volDownBtn').addEventListener('click', () => sendKey(KC.VOL_DOWN,'VOL_DOWN'));
+$('#playBtn').addEventListener('click', () => sendKey(KC.PLAY_PAUSE,'PLAY_PAUSE'));
+$('#nextBtn').addEventListener('click', () => sendKey(KC.NEXT,'NEXT'));
+$('#prevBtn').addEventListener('click', () => sendKey(KC.PREV,'PREV'));
+
+$('#appsBtn').addEventListener('click', () => showOverlay('apps', true));
+$('#searchBtn').addEventListener('click', () => { $('#searchInput').value=''; showOverlay('search', true); });
+
+async function launchPkg(pkg, label) {
+  try { await api('/api/launch', { method:'POST', body:{ package: pkg } }); log(`opened ${label}`); } catch(e){}
+}
+$('#appYtBtn').addEventListener('click', async () => {
+  showOverlay('apps', false);
+  await launchPkg('com.google.android.youtube','YouTube');
+  showView('youtube'); startMediaPoll();
+});
+$('#appNfBtn').addEventListener('click', async () => { showOverlay('apps', false); await launchPkg('com.netflix.ninja','Netflix'); });
+$('#appBrBtn').addEventListener('click', async () => { showOverlay('apps', false); await launchPkg('com.android.browser','Browser'); });
+$('#ytBtn').addEventListener('click', async () => { await launchPkg('com.google.android.youtube','YouTube'); showView('youtube'); startMediaPoll(); });
+$('#netflixBTN').addEventListener('click', () => launchPkg('com.netflix.ninja','Netflix'));
+$('#browserBtn').addEventListener('click', () => launchPkg('com.android.browser','Browser'));
+
+$('#ytSearchBtn').addEventListener('click', async () => {
+  const q = $('#ytSearchInput').value.trim();
+  if (!q) { toast('Type a search term'); return; }
+  try {
+    await api('/api/launch', { method:'POST', body:{ package:'com.google.android.youtube' } });
+    await new Promise(r=>setTimeout(r,3500));
+    await api('/api/key', { method:'POST', body:{ keycode:84 } });
+    await new Promise(r=>setTimeout(r,1200));
+    await api('/api/text', { method:'POST', body:{ text: q } });
+    await new Promise(r=>setTimeout(r,600));
+    await api('/api/key', { method:'POST', body:{ keycode:66 } });
+    log(`YouTube search: ${q}`); $('#ytSearchInput').value='';
+  } catch(e){}
+});
+$('#ytOpenSearchBtn').addEventListener('click', async () => { try { await api('/api/key',{method:'POST',body:{keycode:84}}); log('opened search'); } catch(e){} });
+$('#ytSubmitBtn').addEventListener('click', async () => { try { await api('/api/key',{method:'POST',body:{keycode:66}}); log('submitted'); } catch(e){} });
+
+$('#searchSendBtn').addEventListener('click', async () => {
+  const t = $('#searchInput').value;
+  if (!t) return;
+  try { await api('/api/text', { method:'POST', body:{ text: t } }); log(`text sent: ${t}`); } catch(e){}
+  showOverlay('search', false);
+});
+$('#searchYtBtn').addEventListener('click', async () => {
+  const q = $('#searchInput').value.trim();
+  if (!q) { toast('Type a search term'); return; }
+  showOverlay('search', false);
+  $('#ytSearchInput').value = q;
+  await launchPkg('com.google.android.youtube','YouTube');
+  showView('youtube'); startMediaPoll();
+  try {
+    await new Promise(r=>setTimeout(r,3500));
+    await api('/api/key', { method:'POST', body:{ keycode:84 } });
+    await new Promise(r=>setTimeout(r,1200));
+    await api('/api/text', { method:'POST', body:{ text: q } });
+    await new Promise(r=>setTimeout(r,600));
+    await api('/api/key', { method:'POST', body:{ keycode:66 } });
+    log(`YouTube search: ${q}`);
+  } catch(e){}
+});
+
+$('#typeSendBtn').addEventListener('click', async () => {
+  const t = $('#typeInput').value;
+  if (!t) return;
+  try { await api('/api/text', { method:'POST', body:{ text: t } }); log(`text sent: ${t}`); $('#typeInput').value=''; } catch(e){}
+});
+$('#typeInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter') $('#typeSendBtn').click(); });
+
+$('#focusInBtn').addEventListener('click', () => sendKey(KC.FOCUS,'FOCUS+'));
+$('#focusOutBtn').addEventListener('click', () => sendKey(KC.CAMERA,'FOCUS-'));
+$('#focusAutoBtn').addEventListener('click', async () => { try { await api('/api/shell',{method:'POST',body:{cmd:'input keyevent 80'}}); log('auto focus attempted'); } catch(e){} });
+$('#zoomInBtn').addEventListener('click', () => sendKey(KC.ZOOM_IN,'ZOOM_IN'));
+$('#zoomOutBtn').addEventListener('click', () => sendKey(KC.ZOOM_OUT,'ZOOM_OUT'));
+$('#ksLeftBtn').addEventListener('click', async () => { for(const c of [202,203,210]){try{await api('/api/key',{method:'POST',body:{keycode:c}});}catch(e){}} log('keystone left attempted'); });
+$('#ksRightBtn').addEventListener('click', async () => { for(const c of [204,205,211]){try{await api('/api/key',{method:'POST',body:{keycode:c}});}catch(e){}} log('keystone right attempted'); });
+$('#ksUpBtn').addEventListener('click', async () => { for(const c of [206,207]){try{await api('/api/key',{method:'POST',body:{keycode:c}});}catch(e){}} log('keystone up attempted'); });
+$('#ksDownBtn').addEventListener('click', async () => { for(const c of [208,209]){try{await api('/api/key',{method:'POST',body:{keycode:c}});}catch(e){}} log('keystone down attempted'); });
+$('#ksResetBtn').addEventListener('click', async () => { try { await api('/api/settings',{method:'POST',body:{}}); } catch(e){} log('opened settings'); });
+$('#setMainBtn').addEventListener('click', () => api('/api/settings',{method:'POST',body:{target:'main'}}).catch(()=>{}));
+$('#setDisplayBtn').addEventListener('click', () => api('/api/settings',{method:'POST',body:{target:'display'}}).catch(()=>{}));
+$('#setDevBtn').addEventListener('click', () => api('/api/settings',{method:'POST',body:{target:'developer'}}).catch(()=>{}));
+$('#setWifiBtn').addEventListener('click', () => api('/api/settings',{method:'POST',body:{target:'wifi'}}).catch(()=>{}));
+
+const tp = $('#trackpad');
+let lastX=null,lastY=null,dragging=false;
+if(tp){
+  tp.addEventListener('pointerdown',(e)=>{dragging=true;lastX=e.clientX;lastY=e.clientY;tp.classList.add('active');tp.setPointerCapture(e.pointerId);});
+  tp.addEventListener('pointermove',async(e)=>{
+    if(!dragging||lastX===null) return;
+    const dx=e.clientX-lastX, dy=e.clientY-lastY;
+    if(Math.abs(dx)<2 && Math.abs(dy)<2) return;
+    lastX=e.clientX; lastY=e.clientY;
+    const mx=Math.round(dx*3), my=Math.round(dy*3);
+    try { await api('/api/swipe',{method:'POST',body:{x1:500,y1:500,x2:500+mx,y2:500+my,dur:50}}); } catch(e){}
+  });
+  tp.addEventListener('pointerup',()=>{dragging=false;lastX=null;lastY=null;tp.classList.remove('active');});
+  tp.addEventListener('pointercancel',()=>{dragging=false;lastX=null;lastY=null;tp.classList.remove('active');});
+}
+$('#leftClickBtn').addEventListener('click', async()=>{ try { await api('/api/shell',{method:'POST',body:{cmd:'input tap 960 540'}}); log('click'); } catch(e){} });
+$('#rightClickBtn').addEventListener('click', async()=>{ try { await api('/api/shell',{method:'POST',body:{cmd:'input keyevent 113'}}); log('right click'); } catch(e){} });
+$('#scrollUpBtn').addEventListener('click', async()=>{ try { await api('/api/swipe',{method:'POST',body:{x1:960,y1:400,x2:960,y2:700,dur:200}}); } catch(e){} });
+$('#scrollDownBtn').addEventListener('click', async()=>{ try { await api('/api/swipe',{method:'POST',body:{x1:960,y1:700,x2:960,y2:400,dur:200}}); } catch(e){} });
+$('#sendTextBtn').addEventListener('click', async()=>{
+  const t=$('#textInput').value; if(!t) return;
+  try { await api('/api/text',{method:'POST',body:{text:t}}); log(`text sent: ${t}`); $('#textInput').value=''; } catch(e){}
+});
+$('#textInput').addEventListener('keydown',(e)=>{ if(e.key==='Enter') $('#sendTextBtn').click(); });
+
+$('#screenshotBtn').addEventListener('click', async()=>{
+  try {
+    const r=await fetch(apiUrl('/api/screenshot'));
+    if(!r.ok){toast('Screenshot failed');return;}
+    const blob=await r.blob(); const url=URL.createObjectURL(blob);
+    const img=$('#screenshotImg'); img.src=url; img.style.display='block'; log('screenshot captured');
+  } catch(e){ toast('Screenshot failed'); }
+});
+$('#launchBtn').addEventListener('click', async()=>{
+  const pkg=$('#pkgInput').value.trim(); if(!pkg){toast('Enter package name');return;}
+  try { await api('/api/launch',{method:'POST',body:{package:pkg}}); log(`launched ${pkg}`); } catch(e){}
+});
+$('#shellBtn').addEventListener('click', async()=>{
+  const cmd=$('#shellInput').value.trim(); if(!cmd) return;
+  try { const d=await api('/api/shell',{method:'POST',body:{cmd}}); log(`$ ${cmd}\n${d.output}`); } catch(e){}
+});
+$('#shellInput').addEventListener('keydown',(e)=>{ if(e.key==='Enter') $('#shellBtn').click(); });
+$('#clearLogBtn').addEventListener('click',()=>{ $('#log').textContent=''; });
+
+$('#ytBackBtn').addEventListener('click', () => { stopMediaPoll(); showView('main'); });
+$('#ytVolDownBtn').addEventListener('click', () => sendKey(KC.VOL_DOWN,'VOL_DOWN'));
+$('#ytVolUpBtn').addEventListener('click', () => sendKey(KC.VOL_UP,'VOL_UP'));
+$('#ytPlayBtn').addEventListener('click', () => sendKey(KC.PLAY_PAUSE,'PLAY_PAUSE'));
+$('#ytMuteBtn').addEventListener('click', () => sendKey(KC.MUTE,'MUTE'));
+$('#ytRewBtn').addEventListener('click', () => sendKey(KC.LEFT,'REWIND'));
+$('#ytFwdBtn').addEventListener('click', () => sendKey(KC.RIGHT,'FORWARD'));
+$('#ytSearchOpenBtn').addEventListener('click', async () => { try { await api('/api/key',{method:'POST',body:{keycode:84}}); log('opened search'); } catch(e){} });
+
+let mediaTimer = null;
+let mediaState = { position:0, duration:0, playing:false };
+let seeking = false;
+function fmtTime(ms){ if(!ms||ms<0) return '0:00'; const s=Math.floor(ms/1000); const m=Math.floor(s/60); return m+':'+String(s%60).padStart(2,'0'); }
+async function pollMedia() {
+  try {
+    const d = await api('/api/media', { method:'GET' });
+    if (d && typeof d.position === 'number') {
+      mediaState.position = d.position;
+      mediaState.duration = d.duration || mediaState.duration;
+      mediaState.playing = !!d.playing;
+      if (!seeking) {
+        const slider = $('#ytSeek');
+        if (slider && mediaState.duration>0) {
+          slider.value = Math.round((mediaState.position/mediaState.duration)*100);
+        }
+      }
+      $('#ytCur').textContent = fmtTime(mediaState.position);
+      $('#ytDur').textContent = fmtTime(mediaState.duration);
+    }
+  } catch(e){}
+}
+function startMediaPoll() { stopMediaPoll(); pollMedia(); mediaTimer = setInterval(pollMedia, 2000); }
+function stopMediaPoll() { if(mediaTimer){clearInterval(mediaTimer);mediaTimer=null;} }
+
+const slider = $('#ytSeek');
+if (slider) {
+  slider.addEventListener('pointerdown', () => { seeking = true; });
+  slider.addEventListener('change', async () => {
+    seeking = false;
+    if (mediaState.duration <= 0) return;
+    const target = (parseInt(slider.value)/100) * mediaState.duration;
+    const deltaSec = (target - mediaState.position)/1000;
+    const steps = Math.round(deltaSec/10);
+    if (steps === 0) return;
+    const key = steps > 0 ? 22 : 21;
+    const n = Math.min(Math.abs(steps), 30);
+    try { await api('/api/shell', { method:'POST', body:{ cmd: `for i in $(seq 1 ${n}); do input keyevent ${key}; done` } }); log(`seek ${steps>0?'+':''}${steps*10}s`); } catch(e){}
+  });
+}
+
+const su = $('#serverUrl');
+if (su) {
+  su.value = serverUrl;
+  su.addEventListener('change', () => { serverUrl = su.value.trim(); localStorage.setItem('serverUrl', serverUrl); toast('Server URL saved'); });
+}
+const savedHost = localStorage.getItem('host');
+const savedPort = localStorage.getItem('port');
+if (savedHost && $('#host')) $('#host').value = savedHost;
+if (savedPort && $('#port')) $('#port').value = savedPort;
+
+(async () => {
+  try {
+    const s = await api('/api/status');
+    if (s.connected) { setStatus(true, `${s.host}:${s.port}`); showView('main'); }
+    else { connectFlow(); }
+  } catch (e) {
+    setTimeout(() => { connectFlow(); }, 1500);
+  }
+})();
+
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(()=>{}); }
+</script>
+</body>
+</html>

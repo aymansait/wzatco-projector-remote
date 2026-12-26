@@ -194,6 +194,20 @@ class Handler(BaseHTTPRequestHandler):
                 out = _shell("base64 /sdcard/scr.png")
                 data = base64.b64decode(out.replace("\n", "").replace("\r", ""))
                 return self._send(200, data, "image/png")
+            if path == "/api/media":
+                try:
+                    out = _shell("dumpsys media_session")
+                except Exception:
+                    out = ""
+                import re
+                pos_m = re.search(r"position=(\d+)", out)
+                dur_m = re.search(r"duration=(\d+)", out)
+                state_m = re.search(r"state=(\d+)", out)
+                position = int(pos_m.group(1)) if pos_m else 0
+                duration = int(dur_m.group(1)) if dur_m else 0
+                state = int(state_m.group(1)) if state_m else 0
+                playing = (state == 3)
+                return self._json(200, {"position": position, "duration": duration, "playing": playing, "state": state})
             return self._err("not found", 404)
         except Exception as e:
             return self._err(e, 500)
