@@ -1,11 +1,21 @@
 """
 WZATCO Projector Remote - backend.
+
+Uses the `adb` command-line tool (Android platform tools) instead of a Python
+ADB library, so it runs on Termux and PCs without needing to compile
+cryptography.
+
+Install adb:
+  - Termux:  pkg install android-tools
+  - PC:     download Android platform tools and add to PATH
 """
 
 import asyncio
 import base64
 import ipaddress
+import shutil
 import socket
+import subprocess
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
@@ -13,43 +23,56 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from adb_shell.adb_device import AdbDeviceTcp
-from adb_shell.auth.sign_pythonrsa import PythonRSASigner
-
 app = FastAPI(title="WZATCO Projector Remote")
 
-_device = None
-_host = None
-_port = None
-_signer = None
+_host: Optional[str] = None
+_port: Optional[int] = None
 
 
-def _get_signer():
-    global _signer
-    if _signer is None:
-        try:
-            _signer = PythonRSASigner.Generate()
-        except Exception:
-            _signer = None
-    return _signer
+def _adb() -> str:
+    path = shutil.which("adb")
+    if not path:
+        raise HTTPException(
+            status_code=500,
+            detail="adb not found. Install it: Termux -> 'pkg install android-tools'; "
+            "PC -> Android platform tools.",
+        )
+    return path
 
 
-def _connected():
-    return _device is not None
-
-
-def _shell(cmd):
-    global _device
-    if _device is None:
+def _target() -> str:
+    if not _host:
         raise HTTPException(status_code=400, detail="Not connected to a projector")
+    return "%s:%d" % (_host, _port)
+
+
+def _run(args, timeout=15):
     try:
-        out = _device.shell(cmd)
-        if isinstance(out, (bytes, bytearray)):
-            out = out.decode("utf-8", errors="replace")
-        return (out or "").strip()
+        r = subprocess.run(
+            [_adb()] + args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=500, detail="adb timed out")
     except Exception as e:
-        _device = None
-        raise HTTPException(status_code=500, detail="ADB error: %s" % e)
+        raise HTTPException(status_code=500, detail="adb error: %s" % e)
+    return r
+
+
+def _connected() -> bool:
+    return _host is not None
+
+
+def _shell(cmd: str) -> str:
+    if not _host:
+        raise HTTPException(status_code=400, detail="Not connected to a projector")
+    r = _run(["-s", _target(), "shell", cmd])
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0 and not r.stdout:
+        raise HTTPException(status_code=500, detail="ADB error: %s" % (r.stderr or r.stdout))
+    return out.strip()
 
 
 class ConnectReq(BaseModel):
@@ -82,50 +105,30 @@ def status():
 
 @app.post("/api/connect")
 def connect(req: ConnectReq):
-    global _device, _host, _port
-    if _device is not None:
-        try:
-            _device.close()
-        except Exception:
-            pass
-        _device = None
-    dev = AdbDeviceTcp(req.host.strip(), req.port)
-    try:
-        if req.try_auth:
-            signer = _get_signer()
-            dev.connect(rsa_keys=[signer] if signer else None, auth_timeout_s=8.0)
-        else:
-            dev.connect(rsa_keys=None, auth_timeout_s=4.0)
-    except Exception as e:
-        try:
-            dev.close()
-        except Exception:
-            pass
-        raise HTTPException(status_code=400, detail="Could not connect: %s" % e)
-    try:
-        dev.shell("echo ok")
-    except Exception as e:
-        try:
-            dev.close()
-        except Exception:
-            pass
-        _device = None
-        raise HTTPException(status_code=400, detail="Connected but shell failed: %s" % e)
-    _device = dev
-    _host = req.host.strip()
-    _port = req.port
+    global _host, _port
+    host = req.host.strip()
+    port = req.port
+    # disconnect any stale entry
+    _run(["disconnect", "%s:%d" % (host, port)])
+    r = _run(["connect", "%s:%d" % (host, port)])
+    msg = (r.stdout or "") + (r.stderr or "")
+    if "connected" not in msg.lower() and "already connected" not in msg.lower():
+        raise HTTPException(status_code=400, detail="Could not connect: %s" % msg.strip())
+    # sanity check
+    r2 = _run(["-s", "%s:%d" % (host, port), "shell", "echo ok"])
+    if "ok" not in (r2.stdout or ""):
+        _run(["disconnect", "%s:%d" % (host, port)])
+        raise HTTPException(status_code=400, detail="Connected but shell failed: %s" % ((r2.stderr or r2.stdout) or "unknown"))
+    _host = host
+    _port = port
     return {"ok": True, "host": _host, "port": _port}
 
 
 @app.post("/api/disconnect")
 def disconnect():
-    global _device, _host, _port
-    if _device is not None:
-        try:
-            _device.close()
-        except Exception:
-            pass
-    _device = None
+    global _host, _port
+    if _host:
+        _run(["disconnect", "%s:%d" % (_host, _port)])
     _host = None
     _port = None
     return {"ok": True}
@@ -169,7 +172,7 @@ def screenshot():
     try:
         data = base64.b64decode(out.replace("\n", "").replace("\r", ""))
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Screenshot decode failed: %s" % e)
+        raise HTTPException(status_code=500, detail="Screenshot failed: %s" % e)
     return Response(content=data, media_type="image/png")
 
 
