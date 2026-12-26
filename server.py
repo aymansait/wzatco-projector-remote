@@ -34,6 +34,7 @@ _state = {"host": None, "port": None}
 _lock = threading.Lock()
 
 
+# ---------------- adb helpers ----------------
 def _adb_path():
     return shutil.which("adb")
 
@@ -129,6 +130,7 @@ def _scan(ports, subnet=None):
     return asyncio.run(run_all())
 
 
+# ---------------- HTTP handler ----------------
 class Handler(BaseHTTPRequestHandler):
     server_version = "ProjRemote/1.0"
 
@@ -179,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/" or path == "/index.html":
                 return self._serve_file(os.path.join(STATIC_DIR, "index.html"))
+            if path == "/sw.js":
+                return self._serve_file(os.path.join(STATIC_DIR, "sw.js"))
             if path.startswith("/static/"):
                 rel = path[len("/static/"):]
                 return self._serve_file(os.path.join(STATIC_DIR, rel))

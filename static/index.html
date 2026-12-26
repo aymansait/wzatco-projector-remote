@@ -144,6 +144,32 @@
 
     <!-- REMOTE TAB -->
     <div id="tab-remote">
+      <div class="card" id="quickCard">
+        <h2>Quick Apps</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="primary" id="ytBtn" style="font-size:16px;padding:14px;">▶ YouTube</button>
+          <button id="netflixBTN" style="font-size:16px;padding:14px;">Netflix</button>
+          <button id="browserBtn" style="font-size:16px;padding:14px;">Browser</button>
+        </div>
+        <div class="section-title">YouTube Search</div>
+        <div class="kbd-row" style="margin-bottom:6px;">
+          <input id="ytSearchInput" placeholder="Type to search on YouTube" />
+          <button class="primary" id="ytSearchBtn">Search</button>
+        </div>
+        <div class="row">
+          <button class="sm" id="ytOpenSearchBtn">Open Search Box</button>
+          <button class="sm" id="ytSubmitBtn">Submit (Enter)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Type on Projector</h2>
+        <div class="kbd-row">
+          <input id="typeInput" placeholder="Type here, then Send" />
+          <button class="primary" id="typeSendBtn">Send</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="row" style="justify-content:center; gap:6px; margin-bottom:8px;">
           <button class="danger icon" id="powerBtn" title="Power">⏻</button>
@@ -341,6 +367,8 @@ $('#connectBtn').addEventListener('click', async () => {
   const host = $('#host').value.trim();
   const port = parseInt($('#port').value) || 3333;
   if (!host) { toast('Enter projector IP'); return; }
+  localStorage.setItem('host', host);
+  localStorage.setItem('port', String(port));
   try {
     await api('/api/connect', { method: 'POST', body: { host, port, try_auth: $('#tryAuth').checked } });
     setStatus(true, `${host}:${port}`);
@@ -459,6 +487,51 @@ $('#setDisplayBtn').addEventListener('click', () => api('/api/settings', { metho
 $('#setDevBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'developer' } }).catch(()=>{}));
 $('#setWifiBtn').addEventListener('click', () => api('/api/settings', { method: 'POST', body: { target: 'wifi' } }).catch(()=>{}));
 
+// ---------- Quick Apps ----------
+$('#ytBtn').addEventListener('click', async () => {
+  try { await api('/api/launch', { method: 'POST', body: { package: 'com.google.android.youtube' } }); log('opened YouTube'); }
+  catch(e){}
+});
+$('#netflixBTN').addEventListener('click', async () => {
+  try { await api('/api/launch', { method: 'POST', body: { package: 'com.netflix.ninja' } }); log('opened Netflix'); }
+  catch(e){}
+});
+$('#browserBtn').addEventListener('click', async () => {
+  try { await api('/api/launch', { method: 'POST', body: { package: 'com.android.browser' } }); log('opened Browser'); }
+  catch(e){}
+});
+$('#ytOpenSearchBtn').addEventListener('click', async () => {
+  // Open search in YouTube (KEYCODE_SEARCH) then tap the search field area
+  try { await api('/api/key', { method: 'POST', body: { keycode: 84 } }); log('opened search'); }
+  catch(e){}
+});
+$('#ytSubmitBtn').addEventListener('click', async () => {
+  try { await api('/api/key', { method: 'POST', body: { keycode: 66 } }); log('submitted'); }
+  catch(e){}
+});
+$('#ytSearchBtn').addEventListener('click', async () => {
+  const q = $('#ytSearchInput').value.trim();
+  if (!q) { toast('Type a search term'); return; }
+  try {
+    await api('/api/launch', { method: 'POST', body: { package: 'com.google.android.youtube' } });
+    await new Promise(r => setTimeout(r, 3500));
+    await api('/api/key', { method: 'POST', body: { keycode: 84 } }); // open search
+    await new Promise(r => setTimeout(r, 1200));
+    await api('/api/text', { method: 'POST', body: { text: q } });
+    await new Promise(r => setTimeout(r, 600));
+    await api('/api/key', { method: 'POST', body: { keycode: 66 } }); // Enter
+    log(`YouTube search: ${q}`);
+    $('#ytSearchInput').value = '';
+  } catch(e){}
+});
+$('#typeSendBtn').addEventListener('click', async () => {
+  const t = $('#typeInput').value;
+  if (!t) return;
+  try { await api('/api/text', { method: 'POST', body: { text: t } }); log(`text sent: ${t}`); $('#typeInput').value = ''; }
+  catch(e){}
+});
+$('#typeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#typeSendBtn').click(); });
+
 // ---------- Mouse / trackpad ----------
 const tp = $('#trackpad');
 let lastX = null, lastY = null;
@@ -561,10 +634,43 @@ $('#clearLogBtn').addEventListener('click', () => { $('#log').textContent = ''; 
   try {
     const su = $('#serverUrl');
     if (su) { su.value = serverUrl; su.addEventListener('change', () => { serverUrl = su.value.trim(); localStorage.setItem('serverUrl', serverUrl); toast('Server URL saved'); }); }
+    const savedHost = localStorage.getItem('host');
+    const savedPort = localStorage.getItem('port');
+    if (savedHost) $('#host').value = savedHost;
+    if (savedPort) $('#port').value = savedPort;
     const s = await api('/api/status');
     if (s.connected) setStatus(true, `${s.host}:${s.port}`);
+    else if (savedHost) {
+      // auto-connect on load
+      try {
+        await api('/api/connect', { method: 'POST', body: { host: savedHost, port: parseInt(savedPort) || 3333, try_auth: false } });
+        setStatus(true, `${savedHost}:${savedPort}`);
+        toast('Connected');
+      } catch (e) {}
+    }
   } catch (e) {}
 })();
+
+// ---------- Service worker + install prompt ----------
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;background:#4f8cff;color:#fff;padding:12px;border-radius:10px;z-index:200;display:flex;justify-content:space-between;align-items:center;font-size:14px;';
+  banner.innerHTML = '<span>Install as app for easy access</span><button id="installBtn" style="background:#fff;color:#4f8cff;border:none;border-radius:6px;padding:6px 12px;font-weight:600;">Install</button>';
+  document.body.appendChild(banner);
+  document.getElementById('installBtn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    banner.remove();
+  });
+});
 </script>
 </body>
 </html>
